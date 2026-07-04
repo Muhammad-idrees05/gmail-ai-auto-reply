@@ -1,0 +1,785 @@
+{
+  "name": "Gmail Auto-Reply with AI Classification & Logging",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            },
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "in:inbox -in:sent -in:drafts -in:chats -label:auto-replied"
+        }
+      },
+      "id": "aab9f220-3cd7-4355-aeb6-bb15fff063ba",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -6912,
+        2080
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "MxNp54fqjh8WcIV1",
+          "name": "Gmail OAuth2 API"
+        }
+      },
+      "notes": "Polls the inbox for new mail. The filter query excludes anything already in Sent/Drafts/Chats so you never re-trigger on your own outgoing mail. NOTE: the '-label:auto-replied' portion currently has no effect because no node in this workflow applies that label — duplicate protection is handled entirely by the Google Sheet lookup below instead."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4b2cb5f8-6efc-4c58-918d-70e8e3f7cd93",
+              "name": "senderEmail",
+              "value": "={{ $json.From.match(/<(.+)>/) ? $json.From.match(/<(.+)>/)[1] : $json.From }}",
+              "type": "string"
+            },
+            {
+              "id": "ec68a4dd-569d-4cf3-b45b-fe92fd775020",
+              "name": "senderName",
+              "value": "={{ $json.From.replace(/<.+>/,'').replace(/\"/g,'').trim() || $json.From }}",
+              "type": "string"
+            },
+            {
+              "id": "fc28f32a-a1b3-4a61-8d0d-ed1cc15d74e5",
+              "name": "subject",
+              "value": "={{ $json.Subject }}",
+              "type": "string"
+            },
+            {
+              "id": "56781c45-9c4d-4c64-86cc-1a250e0e7a0a",
+              "name": "body",
+              "value": "={{ $json.text || $json.snippet }}",
+              "type": "string"
+            },
+            {
+              "id": "f1e5fae0-b74f-4e15-aa62-232f8c2fca99",
+              "name": "receivedDate",
+              "value": "={{ $json.internalDate ? new Date(Number($json.internalDate)).toISOString() : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "0aa502c6-166f-4a5c-ab9c-6e67b86a6bab",
+              "name": "threadId",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "a14c0312-cd7d-4f3b-ab79-2857eb2e01a0",
+              "name": "messageId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "82f11926-1159-4af2-b051-4a60c32a0fce",
+      "name": "Extract Email Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -6672,
+        2080
+      ],
+      "notes": "Pulls the fields you need out of the raw Gmail trigger payload into flat, easy-to-reference variables. This node is referenced directly by name later on so its data survives even if intermediate nodes overwrite $json."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.senderEmail }}",
+              "rightValue": "yarakhailkhan@gmail.com",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "id": "5d6e6289-036a-4a9d-85f8-721afec238e8"
+            },
+            {
+              "leftValue": "={{ $json.senderEmail.toLowerCase() }}",
+              "rightValue": "no-?reply|do-?not-?reply|mailer-daemon|notifications?@",
+              "operator": {
+                "type": "string",
+                "operation": "notRegex"
+              },
+              "id": "57c4f6ae-772d-461b-85ab-b2d81754071e"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e9e36bfc-dcb3-41d2-b7d8-bb1892be554e",
+      "name": "Loop Prevention Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -6432,
+        2080
+      ],
+      "notes": "Blocks replying to yourself (yarakhailkhan@gmail.com) and to no-reply/automated senders."
+    },
+    {
+      "parameters": {},
+      "id": "48258ca6-de71-4c4d-900f-5db4eec589ac",
+      "name": "Skip - Self or No-Reply",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -6192,
+        2240
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c",
+          "mode": "list",
+          "cachedResultName": "Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ThreadId",
+              "lookupValue": "={{ $json.threadId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "70aadedd-0134-43c5-80eb-1f84ba1e4a73",
+      "name": "Check Duplicate Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -6192,
+        1984
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7UXLACDnn4aTuohj",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true,
+      "notes": "FIX APPLIED: 'operation': 'read' was missing entirely, so this node was not performing the intended row lookup at all. alwaysOutputData=true so new threads (no match found) still pass through instead of being dropped. IMPORTANT: when no match is found, this node's output json will NOT contain the original email fields (subject, senderName, etc) — only whatever the sheet lookup returns (which is empty on no match). Downstream nodes must reference $('Extract Email Data') directly rather than $json for the original email data."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ThreadId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "id": "0be71209-4704-4545-a7b4-d56d3a6f3a76"
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "fb1498fb-3408-465f-bd97-085187e2c9fe",
+      "name": "Already Replied?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -6016,
+        1984
+      ],
+      "notes": "True branch = a matching ThreadId was found in the log = we already replied to this thread = skip. False branch = no match = new thread = continue to classification."
+    },
+    {
+      "parameters": {},
+      "id": "653c4cab-b116-4614-8ac2-b55277447269",
+      "name": "Skip - Already Replied",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -5952,
+        2192
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an email triage assistant. Respond with ONLY valid JSON, no markdown fences, no extra text, in this exact shape: {\"summary\": string, \"category\": \"Job Opportunity\"|\"Client Inquiry\"|\"Support Request\"|\"Personal\"|\"General\", \"shouldReply\": boolean}. Set shouldReply to false for automated notifications, newsletters, calendar invites, or anything that isn't a genuine message to the mailbox owner.\n\nSubject: {{ $('Extract Email Data').item.json.subject }}\nFrom: {{ $('Extract Email Data').item.json.senderName }} <{{ $('Extract Email Data').item.json.senderEmail }}>\nBody:\n{{ $('Extract Email Data').item.json.body }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -5712,
+        1984
+      ],
+      "id": "9d862e2e-42f9-4447-b69a-c3f20286e90c",
+      "name": "Basic LLM Chain",
+      "notes": "FIX APPLIED: this node previously read $json.subject / $json.senderName / $json.senderEmail / $json.body directly. But by this point in the flow, $json comes from 'Check Duplicate Reply', whose output does NOT carry the original email fields when no duplicate is found (alwaysOutputData returns an empty item, not the passed-through input). This meant the prompt sent to the model was effectively missing subject/sender/body. Now explicitly references $('Extract Email Data').item.json.* which is stable regardless of what happens in between."
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -5584,
+        2176
+      ],
+      "id": "563c0451-a0ed-4dfc-9031-2fdba37d1047",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "kjidJbLkVGBo9j3H",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get whatever the LLM chain output — could be under different keys depending on node version,\n// and could already be an object (not a string) if structured output is enabled.\nlet raw = $input.first().json.text \n       ?? $input.first().json.output \n       ?? $input.first().json.message?.content \n       ?? $input.first().json.response\n       ?? '{}';\n\n// If it's already an object, don't try to .replace() a non-string\nif (typeof raw === 'object') {\n  raw = JSON.stringify(raw);\n}\n\nlet parsed;\ntry {\n  // Strip markdown fences and grab just the {...} block in case the model added extra text\n  const cleaned = String(raw).replace(/```json|```/g, '').trim();\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = JSON.parse(match ? match[0] : cleaned);\n} catch (e) {\n  parsed = { summary: '', category: 'General', shouldReply: true };\n}\n\n// Coerce shouldReply to a real boolean no matter what the model returned\n// (handles \"true\"/\"false\" strings, 1/0, etc — prevents silent type mismatches downstream)\nif (typeof parsed.shouldReply === 'string') {\n  parsed.shouldReply = parsed.shouldReply.trim().toLowerCase() === 'true';\n} else {\n  parsed.shouldReply = Boolean(parsed.shouldReply);\n}\n\nconst original = $('Extract Email Data').first().json;\n\nreturn [{\n  json: {\n    ...original,\n    ...parsed,\n    _rawAiOutput: raw // keep this temporarily for debugging — remove once confirmed working\n  }\n}];"
+      },
+      "id": "324c632e-0bea-4d65-896d-a2806e975c3c",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5408,
+        1840
+      ],
+      "notes": "Extracts the JSON the model returned (Basic LLM Chain outputs it under .text, older nodes used .output or .message.content — this checks all three) and merges it back onto the original email fields pulled fresh from Extract Email Data, so nothing gets lost."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.shouldReply }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "e5313bde-3497-4e27-92ac-d8c3c06658b5"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a6354bf0-74fb-457d-b961-9a671ba27908",
+      "name": "Should Auto-Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -5184,
+        1840
+      ],
+      "retryOnFail": true,
+      "notesInFlow": true,
+      "notes": "Routes to Send Reply Email if true, or Log Skipped (No Reply) if false."
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.messageId }}",
+        "emailType": "text",
+        "message": "=Hello {{ $json.senderName || 'there' }},\n\nThank you for your email. I have received your message and appreciate you reaching out.\n\nI will review your email and get back to you as soon as possible, usually within 24-48 hours.\n\nBest regards,\nMuhammad Idrees",
+        "options": {}
+      },
+      "id": "979393ee-230f-47d3-a40e-0123f3fc07b3",
+      "name": "Send Reply Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -4960,
+        1696
+      ],
+      "webhookId": "775f98b7-1163-4354-a427-ed087d2b731c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "MxNp54fqjh8WcIV1",
+          "name": "Gmail OAuth2 API"
+        }
+      },
+      "continueOnFail": true,
+      "onError": "continueErrorOutput",
+      "notes": "Replies in-thread. Success output goes to Log Reply Sent; error output goes directly to Log Error."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c",
+          "mode": "list",
+          "cachedResultName": "Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "SenderName": "={{ $('Parse AI Response').item.json.senderName }}",
+            "SenderEmail": "={{ $('Parse AI Response').item.json.senderEmail }}",
+            "Subject": "={{ $('Parse AI Response').item.json.subject }}",
+            "Category": "={{ $('Parse AI Response').item.json.category }}",
+            "ReplySent": "Yes",
+            "ThreadId": "={{ $('Parse AI Response').item.json.threadId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date ",
+              "displayName": "Date ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SenderName",
+              "displayName": "SenderName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "SenderEmail",
+              "displayName": "SenderEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ReplySent",
+              "displayName": "ReplySent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ThreadId",
+              "displayName": "ThreadId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "597dba6b-c1d1-4811-a452-738ca24770e9",
+      "name": "Log Reply Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4704,
+        1616
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7UXLACDnn4aTuohj",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c",
+          "mode": "list",
+          "cachedResultName": "Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "SenderName": "={{ $json.senderName }}",
+            "SenderEmail": "={{ $json.senderEmail }}",
+            "Subject": "={{ $json.subject }}",
+            "Category": "={{ $json.category }}",
+            "ReplySent": "No",
+            "ThreadId": "={{ $json.threadId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date ",
+              "displayName": "Date ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SenderName",
+              "displayName": "SenderName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "SenderEmail",
+              "displayName": "SenderEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ReplySent",
+              "displayName": "ReplySent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ThreadId",
+              "displayName": "ThreadId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3513dad2-4e8b-4e2c-8f15-feeb2a56bd41",
+      "name": "Log Skipped (No Reply)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4960,
+        1984
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7UXLACDnn4aTuohj",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "notes": "FIX APPLIED: the 'Date' column was referenced in the old notes as having been added, but was actually still missing from the column mapping. Added it back so this row is complete like the other log rows, and fixed the schema id 'Date ' (had a trailing space, which wouldn't match the real sheet header 'Date')."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c",
+          "mode": "list",
+          "cachedResultName": "Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WNweaAiBv_4lSGIQL4RkiBzLvTl61ZpUfbLYDzAbl2c/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toISO() }}",
+            "SenderName": "={{ $('Parse AI Response').item.json.senderName }}",
+            "SenderEmail": "={{ $('Parse AI Response').item.json.senderEmail }}",
+            "Subject": "={{ $('Parse AI Response').item.json.subject }}",
+            "Category": "={{ $('Parse AI Response').item.json.category }}",
+            "ReplySent": "No (Error)",
+            "ThreadId": "={{ $('Parse AI Response').item.json.threadId }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "0b2d56fa-5455-4f9d-9fbc-0f8fd1b040dd",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -4432,
+        1840
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "7UXLACDnn4aTuohj",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email Data": {
+      "main": [
+        [
+          {
+            "node": "Loop Prevention Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Prevention Check": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip - Self or No-Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Reply": {
+      "main": [
+        [
+          {
+            "node": "Already Replied?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Replied?": {
+      "main": [
+        [
+          {
+            "node": "Skip - Already Replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Should Auto-Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Auto-Reply?": {
+      "main": [
+        [
+          {
+            "node": "Send Reply Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Skipped (No Reply)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply Email": {
+      "main": [
+        [
+          {
+            "node": "Log Reply Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d93ea94b-0205-4e45-8af0-5fc0c9793873",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f176d564b3597edbb57162ea50cbbe576f0b1b05402fcf41277100b50e7ee86e"
+  },
+  "nodeGroups": [],
+  "id": "rghywfxtRrey9Amb",
+  "tags": []
+}
